@@ -1,0 +1,64 @@
+digraph "Cut elimination" {
+
+    // Set the defaults for the nodes and edges between nodes
+    node [ shape=box, color=gray, fontname="Sans", fontsize=10 ]
+    edge [color=gray, arrowhead=open, weight=2 ]
+
+    basic         [ label="Basic.v", URL="Basic.html"]
+    list_mani     [ label="list_mani.v", URL="list_mani.html"]
+    sequent       [ label="sequent.v", URL="sequent.html"]
+    exchange      [ label="exchange.v", URL="exchange.html"]
+    weakening     [ label="weakening.v", URL="weakening.html"]
+    weakening_imp [ label="weakening_imp.v", URL="weakening_imp.html"]
+    inversion     [ label="inversion.v", URL="inversion.html"]
+    contraction   [ label="contraction.v", URL="contraction.html"]
+    contraction_global  [ label="contraction_global.v", URL="contraction_global.html"]
+    structural    [ label="structural.v", URL="structural.html"]
+    properties    [ label="properties.v", URL="properties.html"]
+    patterns      [ label="patterns.v", URL="patterns.html"]
+    cut_top       [ label="cut_top.v", URL="cut_top.html"]
+    cut_p         [ label="cut_p.v", URL="cut_p.html"]
+    cut_bot       [ label="cut_bot.v", URL="cut_bot.html"]
+    cut_conj      [ label="cut_conj.v", URL="cut_conj.html"]
+    cut_disj      [ label="cut_disj.v", URL="cut_disj.html"]
+    cut_imp       [ label="cut_imp.v", URL="cut_imp.html"]
+    cut_box       [ label="cut_box.v", URL="cut_box.html"]
+    cut_dia       [ label="cut_dia.v", URL="cut_dia.html"]
+    cut_elimination [ label="cut_elimination.v", URL="cut_elimination.html"]
+   
+    basic -> list_mani
+    list_mani -> sequent
+    sequent -> exchange
+    exchange -> weakening
+    exchange -> weakening_imp
+    weakening -> inversion
+    inversion -> contraction
+    weakening_imp -> contraction
+    contraction -> contraction_global
+    contraction -> structural
+    contraction_global -> structural
+    structural -> properties
+    contraction -> properties 
+    
+    properties -> patterns 
+    structural -> patterns 
+
+    patterns -> cut_top  
+    patterns -> cut_p    
+    patterns -> cut_bot  
+    patterns -> cut_conj 
+    patterns -> cut_disj 
+    patterns -> cut_imp  
+    patterns -> cut_box  
+    patterns -> cut_dia  
+
+    cut_top   -> cut_elimination
+    cut_p     -> cut_elimination
+    cut_bot   -> cut_elimination
+    cut_conj  -> cut_elimination
+    cut_disj  -> cut_elimination
+    cut_imp   -> cut_elimination
+    cut_box   -> cut_elimination
+    cut_dia   -> cut_elimination
+
+ }

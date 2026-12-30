@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IS5 prover: rules</title>
+<meta name="description" content="The fourteen inference rules used in the proofs, each with its meaning and an example.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="doc">
+<header><a id="back" href="index.html"></a><button id="lang" type="button"></button></header>
+<main id="page"></main>
+<script src="text.js"></script>
+<script>
+// text and an example whose proof uses the rule
+const X = {
+  "⊃R": ["Assume A and prove B. As a program: a function that takes an argument of type A.", "A를 가정하고 B를 증명합니다. 프로그램으로는 A를 인자로 받는 함수입니다.", "A ⊃ A"],
+  "⊃L": ["Use the assumption A ⊃ B. The first premise is a subgoal, A, at the world of the implication. The second keeps the goal and adds the assumption B at that world. As a program: function application.", "가정 A ⊃ B를 씁니다. 첫째 전제는 그 함의가 있는 세계에서 A를 증명하는 subgoal입니다. 둘째 전제는 goal을 그대로 두고 그 세계에 가정 B를 더합니다. 프로그램으로는 함수 적용입니다.", "□(A ⊃ B) ⊃ □A ⊃ □B"],
+  "∧R": ["Prove both A and B. The goal splits into two subgoals.", "A와 B를 모두 증명합니다. Goal이 subgoal 둘로 나뉩니다.", "A ∧ B ⊃ B ∧ A"],
+  "∧L": ["Decompose the assumption A ∧ B into the assumptions A and B.", "가정 A ∧ B를 가정 A와 B로 분해합니다.", "A ∧ B ⊃ B ∧ A"],
+  "∨R₁": ["Prove one of the two sides. An intuitionistic proof of a disjunction has to choose, which is why excluded middle is not provable.", "둘 중 하나를 증명합니다. 직관주의 논리에서 선언을 증명하려면 어느 쪽인지 골라야 합니다. 배중률이 증명되지 않는 이유입니다.", "A ∨ B ⊃ B ∨ A"],
+  "∨L": ["Case analysis on the assumption A ∨ B. The goal is proved once with the assumption A and once with B.", "가정 A ∨ B에 대한 경우 분석입니다. 가정 A로 한 번, 가정 B로 한 번 같은 goal을 증명합니다.", "A ∨ B ⊃ B ∨ A"],
+  "□R": ["Prove A at a new world with no local assumptions. The global assumptions Δ remain available. As a program: mobile code, which can run at any node.", "지역 가정이 없는 새 세계에서 A를 증명합니다. 전역 가정 Δ는 그대로 쓸 수 있습니다. 프로그램으로는 어느 노드에서나 실행할 수 있는 이동 코드입니다.", "□A ⊃ □□A"],
+  "□L": ["From the assumption □A at any world, add A to the global assumptions Δ.", "어느 세계에든 가정 □A가 있으면, 전역 가정 Δ에 A를 더합니다.", "□A ⊃ A"],
+  "◇R": ["Choose a world and prove A there: the current world (first figure) or another one (second figure). As a program: a value together with the node where it is located.", "세계를 하나 골라 거기서 A를 증명합니다. 현재 세계(첫째 그림)나 다른 세계(둘째 그림)를 고를 수 있습니다. 프로그램으로는 값과 그 값이 있는 노드입니다.", "◇(A ∨ B) ⊃ ◇A ∨ ◇B"],
+  "◇L": ["From the assumption ◇A, introduce a new world with the assumption A.", "가정 ◇A에서, A를 가정으로 갖는 새 세계를 도입합니다.", "◇A ⊃ □◇A"],
+  "Id": ["Axiom. The goal is an assumption at the current world or a global assumption.", "공리입니다. Goal이 현재 세계의 가정이거나 전역 가정입니다.", "A ⊃ A"],
+  "⊤R": ["Axiom. The goal ⊤ has a proof without premises.", "공리입니다. Goal ⊤는 전제 없이 증명됩니다.", "A ⊃ ⊤"],
+  "⊥L": ["Axiom. From the assumption ⊥ at any world, every goal follows.", "공리입니다. 어느 세계에든 가정 ⊥가 있으면 모든 goal이 따라 나옵니다.", "⊥ ⊃ A"] };
+const P = {
+  en: { title: "Inference rules", intro: ["Every step of a proof applies one of these rules. A name consists of a connective and a side: <b>R</b> (right) decomposes the goal, <b>L</b> (left) decomposes an assumption.", "The sequent below the bar is the conclusion, those above it are the premises. A sequent has four parts, G ⊢ Δ ⊢ Γ ⊢ M:"],
+    parts: [["G", "assumptions at the other worlds, one pair of braces for each world"], ["Δ", "global assumptions, available at every world"], ["Γ", "assumptions at the current world"], ["M", "goal, to be proved at the current world"]],
+    after: "The left rules are drawn for an assumption at the current world. They apply in the same way to assumptions at other worlds and to global ones.", right: "Right rules", left: "Left rules", end: "Axioms", ex: "Example", back: "Back to the prover" },
+  ko: { title: "추론 규칙", intro: ["증명의 각 단계는 아래 규칙 중 하나를 적용합니다. 이름은 연결사와 방향으로 되어 있습니다. <b>R</b>(오른쪽)은 goal을, <b>L</b>(왼쪽)은 가정을 분해합니다.", "가로줄 아래가 결론, 위가 전제입니다. 시퀀트 G ⊢ Δ ⊢ Γ ⊢ M은 네 부분으로 되어 있습니다."],
+    parts: [["G", "다른 세계들의 가정. 세계마다 중괄호로 묶습니다"], ["Δ", "전역 가정. 모든 세계에서 쓸 수 있습니다"], ["Γ", "현재 세계의 가정"], ["M", "goal. 현재 세계에서 증명할 식"]],
+    after: "왼쪽 규칙은 가정이 현재 세계에 있는 경우로 그렸습니다. 다른 세계의 가정이나 전역 가정에도 똑같이 적용합니다.", right: "오른쪽 규칙", left: "왼쪽 규칙", end: "공리", ex: "예시", back: "증명기로 돌아가기" } };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let lang; try { lang = JSON.parse(localStorage.getItem("is5-language")); } catch {} lang ||= (navigator.language || "en").startsWith("ko") ? "ko" : "en";
+const seq = ([o, g, h, goal]) => { const q = el("span", "sq"); q.append(el("span", "o", o), el("span", "t", "⊢"), el("span", "g", g), el("span", "t", "⊢"), el("span", "h", h), el("span", "t", "⊢"), goal); return q; };
+function rule(k) {
+  const [id, en, ko] = RULES[k], s = el("section"), h = el("h3"), fig = el("div", "fig"), p = el("p"), a = el("a", "math", X[k][2]); s.id = id;
+  h.append(el("span", "math", k == "∨R₁" ? "∨R₁, ∨R₂" : k), lang == "ko" ? ko : en);
+  for (const [name, up, down] of (k == "∨R₁" ? ["∨R₁", "∨R₂"] : [k]).flatMap(x => FIGURES[x].map(y => [x, ...y]))) { const d = el("div", "inf"), line = el("div", "rule"); line.append(el("span", "rl", name)); if (up.length) { const x = el("div", "prem"); x.append(...up.map(seq)); d.append(x); } d.append(line, seq(down)); fig.append(d); }
+  a.href = "index.html#" + encodeURIComponent(X[k][2]); p.append(P[lang].ex + ": ", a); s.append(h, fig, el("p", "", X[k][lang == "ko" ? 1 : 0]), p); return s;
+}
+function set() {
+  const t = P[lang], m = document.getElementById("page"), tb = el("table"); document.documentElement.lang = lang; document.title = "IS5: " + t.title;
+  for (const [a, b] of t.parts) { const r = el("tr"); r.append(el("td", "", a), el("td", "", b)); tb.append(r); }
+  const ps = t.intro.map(x => { const p = el("p"); p.innerHTML = x; return p; }), line = el("p"); line.append(seq(["G", "Δ", "Γ", "M"]));
+  m.replaceChildren(el("h1", "", t.title), ...ps, line, tb, el("p", "", t.after),
+    el("h2", "", t.right), ...["⊃R", "∧R", "∨R₁", "□R", "◇R"].map(rule), el("h2", "", t.left), ...["⊃L", "∧L", "∨L", "□L", "◇L"].map(rule), el("h2", "", t.end), ...["Id", "⊤R", "⊥L"].map(rule));
+  document.getElementById("back").textContent = t.back; document.getElementById("lang").textContent = lang == "ko" ? "English" : "한국어";
+}
+document.getElementById("lang").onclick = () => { lang = lang == "ko" ? "en" : "ko"; try { localStorage.setItem("is5-language", JSON.stringify(lang)); } catch {} set(); };
+set(); if (location.hash) { const h = location.hash; location.hash = ""; location.hash = h; } // the target exists only now
+</script>
+</body>
+</html>

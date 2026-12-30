@@ -1,0 +1,24 @@
+Mechanizing proof of Cut elimination property of Intuitionistic Modal Logic S5
+
+Author : Hyunchul Park
+
+
+The proof scripts define a proof system of intuitionistic modal logic S5 and 
+prove structural properties of the proof system. The multi-modal judgment has 
+global and local contexts along with the frame part which describes accessible 
+worlds from the local world. The structural properties include exchange, 
+weakening and contraction of formulas and accessible contexts. 
+
+The cut elimination property of the proof system is the conclusion of the study. 
+Several ltac automations on list structure were devised in order to elaborate 
+proof scripts. You may find those ltacs and their explanations in list_mani.v file. 
+
+You can compile the proof scripts by typing make. You can generate all the 
+documents using coqdoc by typing make doc. We have tested all the proof scripts
+on Coq 8.3pl4 (April 2012).
+
+See depedency graph at the url :
+http://pl.postech.ac.kr/IS5/graph.svg
+
+The svg file describes dependency relation between coq script files. Each file
+links to coqdoc html file.

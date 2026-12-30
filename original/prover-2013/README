@@ -1,0 +1,41 @@
+
+Theorem prover for modal logic IS5
+
+Author : Hyungchul Park (PL lab, POSTECH)
+
+
+Usage : prover [-p output_tex] [-n] [-s shell_script]
+  -p : set optional file path for tex file (default path: ./result.tex)
+  -n : this switch prevent proof search
+  -s : shell scripts which runs after generating tex output file
+  -help  Display this list of options
+
+
+Formula syntax
+
+P := [a-Z] ([alphanum])*                # atomic proposition
+A := P | T | F | ~ A | A & A | A v A | A -> A
+   | box A | dia A | (A)                # formula 
+A' := ... | true | false | A' <-> A'    # formula with syntatic sugar
+
+
+Example formula
+
+a -> a
+
+a & b -> ~(~a v ~b)
+
+p1 & dia p2 -> box (p2 -> p3) -> dia (p2 v p3)
+
+(true & (box((box((box p2) -> ((box p1) & (box p2)))) -> false))) -> false
+
+
+compile
+
+web page
+
+paper link
+
+abstract
+
+src, coq

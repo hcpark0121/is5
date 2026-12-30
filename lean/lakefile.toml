@@ -1,0 +1,8 @@
+name = "is5"
+defaultTargets = ["Is5"]
+[[lean_lib]]
+name = "Is5"
+
+[[lean_exe]]
+name = "compare"
+root = "Compare"

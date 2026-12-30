@@ -1,0 +1,71 @@
+# Hand-checked answers. 1 = provable, 0 = unprovable
+# IS5 axioms and theorems (Simpson 1994)
+1	box (a -> b) -> (box a -> box b)
+1	box (a -> b) -> (dia a -> dia b)
+1	box a -> a
+1	a -> dia a
+1	box a -> box box a
+1	dia dia a -> dia a
+1	dia a -> box dia a
+1	dia box a -> box a
+1	dia (a v b) -> (dia a v dia b)
+1	~dia F
+1	(dia a -> box b) -> box (a -> b)
+1	~dia a <-> box ~a
+1	dia ~a -> ~box a
+1	box (a & b) <-> (box a & box b)
+1	~~box a -> box ~~a
+1	dia ~~a -> ~~dia a
+# Valid only in classical S5
+0	a v ~a
+0	~~a -> a
+0	box a v ~box a
+0	~box ~a -> dia a
+0	~box a -> dia ~a
+0	~dia ~a -> box a
+0	box (a v b) -> (box a v dia b)
+0	~~dia a -> dia ~~a
+0	box ~~a -> ~~box a
+# Invalid even in classical S5
+0	dia a -> a
+0	a -> box a
+0	(dia a & dia b) -> dia (a & b)
+0	box (a v b) -> (box a v box b)
+0	(box a -> box b) -> box (a -> b)
+0	F
+1	T
+# Example from the paper
+1	dia(dia a -> (b v c)) -> (a -> (dia b v dia c))
+# Old bug 1 (polarity of global disjunction)
+1	box(a v b) -> (b v a)
+1	box(F v F) -> b
+# Old bug 2 (infinite recursion in frame updates)
+1	box(a v a) -> box box a
+0	dia(a v b) -> box a
+0	dia(a v b) -> (dia c -> box a)
+# Old bug 3 (forbidding box and dia reuse)
+1	~~box(dia a v ~dia a)
+1	dia(((a -> b) -> a) -> box(~dia a -> b))
+1	(((f -> e) -> box(b -> (c -> (dia d v dia e)))) -> d) -> ((dia b -> f) -> box(b -> (c -> (dia d v dia e))))
+# Formulas that do not terminate with the paper's procedure
+0	box(box a -> F) -> b
+0	~(a & b) -> b
+0	~dia a -> a
+# Formula wrongly proved by merging worlds with equal labels
+0	~~dia(a -> box a)
+# Two diamonds in one assumption
+1	(dia a & dia b) -> (box(a -> box(b -> F)) -> c)
+# Intuitionistic propositional logic
+1	~~(a v ~a)
+1	~~(((a -> b) -> a) -> a)
+0	((a -> b) -> a) -> a
+1	((a v b) -> c) <-> ((a -> c) & (b -> c))
+0	(a -> (b v c)) -> ((a -> b) v (a -> c))
+0	~(a & b) -> (~a v ~b)
+1	~(a v b) <-> (~a & ~b)
+1	~~~a -> ~a
+0	(a -> b) v (b -> a)
+1	(dia p -> r -> false) -> r -> dia p -> false
+1	(box p -> r -> false) -> r -> box p -> false
+1	dia (p v q) -> (p -> r) -> (r -> false) -> p -> false
+0	((p -> r) -> false) -> (p v q) -> box (((p -> r) -> false) -> p -> false)

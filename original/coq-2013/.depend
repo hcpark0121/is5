@@ -1,0 +1,21 @@
+Basic.vo Basic.glob: Basic.v
+list_mani.vo list_mani.glob: list_mani.v Basic.vo
+sequent.vo sequent.glob: sequent.v list_mani.vo
+exchange.vo exchange.glob: exchange.v sequent.vo Basic.vo
+weakening.vo weakening.glob: weakening.v sequent.vo Basic.vo exchange.vo
+inversion.vo inversion.glob: inversion.v sequent.vo exchange.vo weakening.vo
+weakening_imp.vo weakening_imp.glob: weakening_imp.v sequent.vo Basic.vo exchange.vo
+contraction.vo contraction.glob: contraction.v sequent.vo Basic.vo exchange.vo weakening_imp.vo weakening.vo inversion.vo
+contraction_global.vo contraction_global.glob: contraction_global.v sequent.vo Basic.vo weakening_imp.vo inversion.vo exchange.vo contraction.vo
+structural.vo structural.glob: structural.v sequent.vo Basic.vo exchange.vo weakening.vo contraction.vo contraction_global.vo
+properties.vo properties.glob: properties.v structural.vo contraction.vo inversion.vo exchange.vo weakening_imp.vo
+patterns.vo patterns.glob: patterns.v structural.vo contraction.vo inversion.vo exchange.vo properties.vo
+cut_top.vo cut_top.glob: cut_top.v structural.vo contraction.vo patterns.vo properties.vo exchange.vo
+cut_p.vo cut_p.glob: cut_p.v structural.vo properties.vo patterns.vo exchange.vo
+cut_bot.vo cut_bot.glob: cut_bot.v structural.vo patterns.vo properties.vo
+cut_conj.vo cut_conj.glob: cut_conj.v structural.vo exchange.vo properties.vo contraction.vo patterns.vo
+cut_disj.vo cut_disj.glob: cut_disj.v structural.vo contraction.vo inversion.vo exchange.vo properties.vo patterns.vo
+cut_imp.vo cut_imp.glob: cut_imp.v structural.vo contraction.vo inversion.vo exchange.vo properties.vo patterns.vo
+cut_box.vo cut_box.glob: cut_box.v structural.vo contraction.vo inversion.vo exchange.vo properties.vo patterns.vo
+cut_dia.vo cut_dia.glob: cut_dia.v structural.vo contraction.vo inversion.vo exchange.vo properties.vo patterns.vo
+cut_elimination.vo cut_elimination.glob: cut_elimination.v structural.vo properties.vo cut_top.vo cut_p.vo cut_bot.vo cut_conj.vo cut_disj.vo cut_imp.vo cut_box.vo cut_dia.vo

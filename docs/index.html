@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IS5 prover</title>
+<meta name="description" content="A workbench for the intuitionistic modal logic IS5: edit a formula, get its proof, the search trace, or a countermodel.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+<header>
+  <button id="open" type="button" data-t="list" aria-controls="side"></button>
+  <h1 data-t="title"></h1>
+  <button id="load" type="button" data-t="openFile"></button><input id="file" type="file" accept=".json,.jsonl,.txt" hidden>
+  <button id="help" type="button" data-t="keys"></button>
+  <a href="about.html" data-t="docs"></a>
+  <button id="lang" type="button"></button>
+</header>
+<nav id="side"></nav>
+<main>
+  <form id="form">
+    <div class="entry"><textarea id="input" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><button id="go"></button></div>
+    <div class="pad" id="pad"></div>
+    <div id="oops"></div>
+    <div id="struct" hidden></div>
+  </form>
+  <div id="verdict" role="status"></div>
+  <div class="viewbar" id="viewbar"><div class="under" id="tabs"></div><div id="tools"></div></div>
+  <div id="canvas"></div>
+</main>
+<aside id="info"></aside>
+</div>
+<dialog id="dialog"></dialog>
+<script src="text.js"></script>
+<script src="formula.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

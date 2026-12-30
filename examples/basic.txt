@@ -1,0 +1,10 @@
+dia (dia A -> B v C) -> A -> dia B v dia C
+box (A -> B) -> box A -> box B
+box A -> A
+dia A -> box dia A
+dia (A v B) -> dia A v dia B
+(dia A -> box B) -> box (A -> B)
+A v ~A
+dia A & dia B -> dia (A & B)
+~~box (dia A v ~dia A)
+~(A & B) -> B

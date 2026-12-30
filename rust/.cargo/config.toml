@@ -1,0 +1,3 @@
+# Use a large stack for deep recursion on the web
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=134217728"]

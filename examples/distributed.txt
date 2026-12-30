@@ -1,0 +1,4 @@
+dia db -> (box(db -> num) -> num)
+dia db -> (box(db -> box num) -> num)
+(dia orders & dia users) -> (box((orders & users) -> box num) -> num)
+(dia orders & dia users) -> (box(users -> box list) -> (box((orders & list) -> box num) -> num))

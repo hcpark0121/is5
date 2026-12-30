@@ -1,0 +1,346 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=27mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,array,proof,microtype}
+\usepackage[hidelinks]{hyperref}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newcommand{\GIS}{G_{\mathrm{IS5}}}
+\newcommand{\seq}[4]{#1 \vdash #2 \vdash #3 \vdash #4}
+\newcommand{\Bx}{\Box}
+\newcommand{\Di}{\Diamond}
+\newcommand{\imp}{\supset}
+\newcommand{\red}{\mathrm{red}}
+\newcommand{\lean}[1]{\hfill{\footnotesize Lean: \texttt{#1}}}
+\title{Bidirectional Proof Search for the\\ Intuitionistic Modal Logic IS5, Revisited}
+\author{Hyungchul Park\thanks{The author wrote the 2014 thesis. This revision was made together with the AI system Claude. No person has checked every part of it. Section~5 and the tables say what was checked by machine; see also ``How this revision was made'' at the end.}}
+\date{Revised December 2026\\[2pt] \normalsize Based on the author's master's thesis, POSTECH, 2014}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+My 2014 thesis gave a multi-contextual sequent calculus for the intuitionistic modal logic IS5, a cut-elimination proof in Coq, and a backward proof search that uses rules derived from the goal formula. It claimed that a system of bookkeeping sets makes the search terminate. That claim is false: there are small formulas on which the published procedure runs forever, and the program written at the time avoided the loops at the price of missing proofs. This paper keeps the calculus and the derived rules, replaces the bookkeeping by a loop check on reduced sequents, and proves that the result terminates and is sound and complete. The calculus-level results and a plain version of the procedure are verified in Lean~4, the original Coq development has been ported to Rocq~9.3, and two implementations (OCaml and Rust) agree with each other and with independent oracles on all tests. For each of 152{,}306 test formulas the answer has a certificate that does not depend on the search: a checked proof or a finite countermodel.
+\end{abstract}
+
+\section{Introduction}
+
+In IS5 a formula is true or false at a \emph{world}, and every world can reach every other. $\Bx A$ says that $A$ holds at all worlds and $\Di A$ that it holds at some world. Read as types, $\Bx A$ is code that can run anywhere and $\Di A$ is a value that lives somewhere, which is why the logic has been used for distributed programs~\cite{distr,murphy}. For example,
+\[ \Di\,\mathit{db} \imp \Bx(\mathit{db} \imp \Bx\,\mathit{num}) \imp \mathit{num} \]
+is provable: the database is on some machine, there is a query that can be sent to any machine and returns a number that can be sent anywhere, so we obtain the number here. If the query returns only $\mathit{num}$ instead of $\Bx\,\mathit{num}$, the formula is not provable: the number stays on the other machine.
+
+A decision procedure answers whether such a program exists, and a constructive one also returns it.
+
+\paragraph{What the thesis did.} Heilala and Pientka~\cite{heilala} designed a \emph{bidirectional} procedure for IS4. A forward phase looks at the goal formula and derives rules that are specialised to it; a backward phase searches with these rules. The thesis~\cite{thesis}, summarised in~\cite{kiise}, carried the idea over to IS5, where a sequent has to keep several worlds. Galmiche and Salhi~\cite{labelfree} had already given a multi-contextual calculus and a decision procedure for IS5. The thesis cited their calculus and used it in its proofs, but it did not say clearly that the multi-contextual structure and the decidability result were theirs. What the thesis added is the separate context for global hypotheses, the focused forward calculus, the derived rules, and the mechanized cut elimination.
+
+\paragraph{The 2018 manuscript.} In 2018 a rewritten version by Hyeonseung Im, Sungwoo Park and the author was submitted for publication~\cite{submission}. It states the relation to~\cite{labelfree}, no longer refills the resource sets when no hypothesis is added, records uses of $\Bx R$ and $\Di R$ and clears these records when hypotheses are added, and forbids some repetitions along a path. It keeps the bookkeeping approach. The present paper starts again from the thesis and removes the bookkeeping. The co-authors of the manuscript were not involved in this revision.
+
+\paragraph{What was wrong in the thesis.} Table~\ref{tab:wrong} lists the main errors; Appendix~\ref{sec:errata} lists all known ones. The cut-elimination theorem is unaffected.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}p{33mm}p{66mm}p{42mm}@{}}\toprule
+Place & Problem & Small example\\\midrule
+Appendix F, item 8 & $\wedge R$, $\vee R$, $\Di R$ refill the resource sets although no hypothesis was added, so the same state returns & $\neg(a\wedge b)\imp b$\\
+Appendix F, item 6 & $\Bx R$ records nothing and creates new worlds forever & $\Bx(\Bx a\imp\bot)\imp b$\\
+2013 program & a second use of $\Bx R$ or $\Di R$ on the same formula is blocked even after new hypotheses arrive; proofs are missed & $\neg\neg\Bx(\Di a\vee\neg\Di a)$\\
+Forward calculus (Fig.~2) & as printed neither sound nor complete & $\Di a\imp\Di\neg a\imp\bot$\\\bottomrule
+\end{tabular}
+\caption{Main errors of the thesis. The text could loop; the program could deny a theorem.}\label{tab:wrong}
+\end{table}
+
+\paragraph{What this paper does.} Sections~\ref{sec:gis}--\ref{sec:lemmas} present the calculus, the derived rules, and the lemmas needed for search. Section~\ref{sec:proc} gives the corrected procedure with proofs of termination, soundness and completeness. Section~\ref{sec:complexity} discusses its cost, and withdraws the bound that the thesis stated for its bookkeeping. Section~\ref{sec:impl} describes the programs, the machine-checked proofs and the experiments, and says exactly what has been verified and what has only been tested.
+
+\section{The calculus $\GIS$}\label{sec:gis}
+
+Formulas are $A ::= p \mid \top \mid \bot \mid A\wedge A \mid A\vee A \mid A\imp A \mid \Bx A \mid \Di A$, and $\neg A$ is $A\imp\bot$. A sequent
+\[ \seq{G}{\Delta}{\Gamma}{C} \]
+has the \emph{frame} $G=\Gamma_1;\dots;\Gamma_n$ of other known worlds, the \emph{global} hypotheses $\Delta$ that hold at every world, the hypotheses $\Gamma$ of the \emph{current} world, and the goal $C$ to be proved at the current world.
+
+Figure~\ref{fig:gis} shows the rules. To save space a left rule is written once for a hypothesis $A$ ``at $w$'', meaning that $w$ is the current world or a world of the frame and $A\in w$ or $A\in\Delta$. The thesis lists the positions separately, which gives 30 rules; the Coq development has exactly these 30.
+
+\begin{figure}[ht]\small
+\[
+\infer[\mathsf{Id}]{\seq G\Delta\Gamma p}{p\in\Gamma\cup\Delta}\qquad
+\infer[\top R]{\seq G\Delta\Gamma\top}{}\qquad
+\infer[\bot L]{\seq G\Delta\Gamma C}{\bot\text{ at }w}
+\]\[
+\infer[\wedge L]{\seq G\Delta\Gamma C}{A\wedge B\text{ at }w & \text{add }A, B\text{ to }w}\qquad
+\infer[\wedge R]{\seq G\Delta\Gamma{A\wedge B}}{\seq G\Delta\Gamma A & \seq G\Delta\Gamma B}
+\]\[
+\infer[\vee L]{\seq G\Delta\Gamma C}{A\vee B\text{ at }w & \text{add }A\text{ to }w & \text{add }B\text{ to }w}\qquad
+\infer[\vee R_i]{\seq G\Delta\Gamma{A_1\vee A_2}}{\seq G\Delta\Gamma{A_i}}
+\]\[
+\infer[\imp L]{\seq G\Delta\Gamma C}{A\imp B\text{ at }w & A\text{ provable at }w & \text{add }B\text{ to }w}\qquad
+\infer[\imp R]{\seq G\Delta\Gamma{A\imp B}}{\seq G\Delta{\Gamma,A}B}
+\]\[
+\infer[\Bx L]{\seq G\Delta\Gamma C}{\Bx A\text{ at }w & \seq G{\Delta,A}\Gamma C}\qquad
+\infer[\Bx R]{\seq G\Delta\Gamma{\Bx A}}{\seq{G;\Gamma}\Delta\cdot A}
+\]\[
+\infer[\Di L]{\seq G\Delta\Gamma C}{\Di A\text{ at }w & \seq{G;\{A\}}\Delta\Gamma C}\qquad
+\infer[\Di R_a]{\seq G\Delta\Gamma{\Di A}}{\seq G\Delta\Gamma A}\qquad
+\infer[\Di R_b]{\seq{G;\Gamma'}\Delta\Gamma{\Di A}}{\seq{G;\Gamma}\Delta{\Gamma'}A}
+\]
+\caption{The calculus $\GIS$, with left rules written once for all positions $w$.}\label{fig:gis}
+\end{figure}
+
+\begin{theorem}[Cut elimination, mechanized in Coq in 2013]\label{thm:cut}\leavevmode
+\begin{enumerate}\itemsep0pt
+\item If $\seq G\Delta\Gamma A$ and $\seq G\Delta{\Gamma,A}C$, then $\seq G\Delta\Gamma C$.
+\item If $\seq{G;\Gamma}\Delta\cdot A$ and $\seq G{\Delta,A}\Gamma C$, then $\seq G\Delta\Gamma C$.
+\item If $\seq{G;\Gamma}\Delta{\Gamma'}A$ and $\seq{G;\Gamma',A}\Delta\Gamma C$, then $\seq{G;\Gamma'}\Delta\Gamma C$.
+\end{enumerate}
+\end{theorem}
+
+So lemmas are never needed, and a proof of $C$ uses only subformulas of $C$. This is what makes a finite search possible. The thesis proves by hand that $\GIS$ is equivalent to the calculus of~\cite{labelfree}, which is sound and complete for the Kripke semantics of IS5. Of this semantic part we have re-verified soundness only (Section~\ref{sec:impl}).
+
+\section{Derived rules}\label{sec:derived}
+
+Fix a goal formula and let $F$ be the set of its subformulas. A \emph{derived rule} is obtained from a hypothesis $A$ by following one path into it:
+\begin{itemize}\itemsep0pt
+\item at $A\wedge B$, continue with $A$ or with $B$;
+\item at $A\imp B$, record the \emph{twig} $A$ and continue with $B$;
+\item at $p$, $\bot$, $A\vee B$, $\Bx A$, $\Di A$, stop. This is the \emph{head}.
+\end{itemize}
+The rule can be used wherever $A$ is available at a world $w$. Each twig $B$ gives a premise with goal $B$ and current world $w$. The head gives the remaining premises, the \emph{trunks}, which keep the goal and the current world:
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}\toprule
+Head & Trunks\\\midrule
+$p$ & none; requires that $w$ is current and the goal is $p$\\
+$\bot$ & none\\
+$A\vee B$ & two: $A$ added to $w$; $B$ added to $w$\\
+$\Bx A$ & one: $A$ added to $\Delta$\\
+$\Di A$ & one: a new world $\{A\}$\\\bottomrule
+\end{tabular}
+\end{center}
+For instance $(a\imp b\imp\Bx c)$ yields one rule: prove $a$ and $b$ where the hypothesis lives, then continue with $c$ added to $\Delta$. The intermediate formulas never appear in a sequent. This is the effect the forward phase of the thesis was meant to have. Reading the rules off the formula directly gives the same rules and does not depend on the forward calculus, whose printed form was wrong.
+
+Let $D$ be the system with these derived rules and the right rules of $\GIS$. Hypotheses are never removed.
+
+\begin{theorem}\label{thm:D}
+A sequent is provable in $D$ if and only if it is provable in $\GIS$. \lean{pr\_iff\_E}
+\end{theorem}
+\begin{proof}
+A derived rule is a sequence of left rules, so $D$ is contained in $\GIS$. Conversely, each left rule of $\GIS$ is admissible in $D$. The rules $\vee L$, $\Bx L$, $\Di L$, $\bot L$ and $\mathsf{Id}$ are derived rules without twigs. For $\imp L$ take $D$-proofs of the premises. In the second one, replace every rule that starts at the new hypothesis $B$ by the rule that starts at $A\imp B$: it has the same path with one more twig $A$, and that twig is provable by the first premise and weakening. For $\wedge L$, replace rules that start at $A$ or $B$ by rules that start at $A\wedge B$.
+\end{proof}
+This replaces the permutation argument of Appendix E.4 of the thesis, which did not show that its rewriting stops.
+
+\section{Lemmas that do not increase height}\label{sec:lemmas}
+
+In this section ``proof'' means a proof in $D$, and its height counts derived rules and right rules.
+
+A formula is \emph{known} at $w$ if it is in $w$ or in $\Delta$, or if it is \emph{implied}: $\top$; $B\wedge C$ with both known; $B\vee C$ with one known; $B\imp C$ with $C$ known; $\Bx B$ with $B$ known at an empty world of the same sequent; $\Di B$ with $B$ known at some world.
+
+Write $S\sqsubseteq S'$ if every global hypothesis of $S$ is known globally in $S'$ and every world $w$ of $S$ has a world $f(w)$ of $S'$ at which all of $w$ is known. If moreover $f$ sends the current world to the current world, write $S\sqsubseteq_\bullet S'$.
+
+\begin{lemma}[Weakening and merging]\label{lem:weak}
+If $S\sqsubseteq_\bullet S'$, the goals agree, and $S$ has a proof of height $n$, then $S'$ has a proof of height at most $n$. \lean{Prov.covered}
+\end{lemma}
+\begin{proof}
+Induction on the height. No rule requires a hypothesis to be absent, so for hypotheses that are literally present the same rule applies and its premises are again related. If the rule starts at a hypothesis that is only implied, look at its form. For $B\imp C$ with $C$ known, start at $C$ and drop a twig. For $B\wedge C$, start at the conjunct. For $B\vee C$ with $B$ known, the first trunk already is the sequent up to $\sqsubseteq_\bullet$, with a shorter proof; similarly for $\Bx B$ and $\Di B$. ``Known'' recurses on smaller formulas, so this ends.
+\end{proof}
+
+\begin{lemma}[Right inversion]\label{lem:inv}
+If a sequent with goal $A\wedge B$, $A\imp B$ or $\Bx A$ has a proof of height $n$, then the premises of $\wedge R$, $\imp R$ or $\Bx R$ have proofs of height at most $n$. \lean{right\_le}
+\end{lemma}
+
+\begin{lemma}[Moving]\label{lem:move}
+If the goal is $\bot$, $\Bx A$ or $\Di A$, every world may be chosen as the current one without changing the least height. If a sequent with goal $\bot$ has a proof of height $n$, then every sequent with the same hypotheses, any current world and any goal has one of height at most $n$. \lean{Prov.anywhere, Prov.exfalso}
+\end{lemma}
+Both are inductions on the height, using Lemma~\ref{lem:weak} for the twigs.
+
+By these lemmas the following steps change neither provability nor the least height: (a) drop a world all of whose hypotheses are known at another one (the current world is only dropped if the goal is $\bot$, $\Bx A$ or $\Di A$); (b) remove an implied hypothesis; (c) if the goal is $\bot$, $\Bx A$ or $\Di A$, put the current world into the frame and continue at an empty world. Step (c) uses that for these goals the current world does not matter. Let $\red(S)$ be the result of applying them until nothing changes.
+
+\section{The procedure}\label{sec:proc}
+
+\begin{definition}[\textsf{prove}]\label{def:prove}
+Given $S$ and the path of sequents that are still open:
+\begin{enumerate}\itemsep0pt
+\item If the goal is available at the current world or globally, succeed. Otherwise replace $S$ by $\red(S)$. If $S$ is on the path, \emph{fail}.
+\item If the goal is $\top$, succeed.
+\item Discard every derived rule one of whose trunks adds nothing that is not already known. If the goal is $\bot$, $\Bx A$ or $\Di A$ and the frame is not empty, also discard the rules and the $\Di R$ steps that work at the empty current world.
+\item If one of these applies, \emph{commit} to it, that is, fail if one of its premises fails: a derived rule without twigs; $\wedge R$, $\imp R$ or $\Bx R$; if the goal is $\bot$, a derived rule all of whose twigs are \emph{growing} (defined below).
+\item Otherwise try $\vee R_1$, $\vee R_2$, $\Di R$ at each world, and each remaining derived rule. Once all twigs of a rule have been proved, commit to its trunks.
+\end{enumerate}
+\end{definition}
+The first test comes before the reduction because step (c) may leave the world where the goal is available. In step~4 rules with head $p$ or $\bot$ and no twigs come first. If the goal is $\bot$, the rule that leaves the fewest branches open comes next, as in unit propagation. Otherwise the order is: heads $\Bx$, $\Di$; then the right rules; then heads $\vee$.
+
+The loop check compares whole sequents: goal, current world and all hypotheses. The bookkeeping of the thesis and the 2013 program remembered only which rule had been used at which world. That is too weak when hypotheses do not change and too strong when they do.
+
+\begin{theorem}[Termination]\label{thm:term}
+The procedure terminates on every input. \lean{search\_complete}
+\end{theorem}
+\begin{proof}
+A reduced sequent consists of a set of subsets of $F$, two subsets of $F$ and a member of $F$, so there are finitely many. None occurs twice on a path, so paths are finite. Each sequent has finitely many rule instances, so the search tree is finite.
+\end{proof}
+
+\begin{theorem}[Soundness]\label{thm:sound}
+If the procedure succeeds, the input is provable. \lean{search\_sound}
+\end{theorem}
+\begin{proof}
+Success builds a $D$-proof up to steps (a)--(c).
+\end{proof}
+
+\paragraph{The measure for committed steps.} We compare sequents over $F$ by three components, in this order.
+\begin{enumerate}\itemsep0pt
+\item The class of $S$ under $\sqsubseteq$, where larger is \emph{better}. No rule makes it smaller.
+\item The rank of the goal, where smaller is better. A goal $A\wedge B$, $A\imp B$ or $\Bx A$ is \emph{growing} in $S$ if every sequence of forced right steps from $S$ reaches a strictly larger class or a known goal; a known goal other than $\bot$ also counts as growing. A growing goal has its size as rank, $\bot$ has rank $|F|^*$ (a number above all sizes), and every other goal has rank $|F|^*$ plus its size.
+\item The class of $S$ under $\sqsubseteq_\bullet$, where larger is better.
+\end{enumerate}
+Write $\mu(T)<\mu(S)$ if $T$ is better than $S$. Since $F$ is finite this is well founded.
+
+\begin{lemma}\label{lem:measure}
+If the procedure commits at a reduced sequent $S$ to a step with premise $T$, and the goal of $T$ is not available in $T$, then $\mu(\red(T))<\mu(S)$. If $S$ has a proof of height $n$, then $T$ and $\red(T)$ have proofs of height at most $n$.
+\end{lemma}
+\begin{proof}
+The heights are Lemmas~\ref{lem:weak}, \ref{lem:inv} and~\ref{lem:move}. For the measure we first compare $T$ with $\red(T)$. Component 1 is the same, since reduction neither adds nor loses known hypotheses. Steps (a) and (b) also keep what is known at the current world. Step (c) does not, but it keeps component 2. If the goal of $T$ is known but not available, it is implied. When step (c) applies, it is therefore $\Bx B$ with $B$ known globally or $\Di B$ with $B$ known at some world. Both remain true after step (c). If it is a growing $\Bx B$ that is not known, the forced step $\Bx R$ leaves the current world anyway. So it is enough to consider components 1 and 2 of $T$. Component 3 is needed only for goals to which step (c) does not apply.
+\begin{itemize}\itemsep0pt
+\item Trunks of $\Bx A$ and $\Di A$ add a formula that is not known globally, respectively not known anywhere, so component 1 improves.
+\item Right steps do not worsen component 1. If it stays the same, a growing goal is replaced by a smaller growing goal, and any other goal by a smaller one, by $\bot$, or by a growing one. So component 2 improves.
+\item A trunk of $A\vee B$ is only committed to when the goal is $\bot$, $p$, $\vee$ or $\Di$, because the right rules come first. If component 1 stays the same, the rank of such a goal does not get worse. The added formula was not known at $w$. If component 1 does not improve, then after the addition everything in $w$ is known at another world. This was then already so before the addition, which in a reduced sequent is possible only if $w$ is the current world. If the goal is $\bot$ or $\Di A$, step~3 allows a rule at the current world only when that world is empty and there is no other, and then adding an unknown formula improves component 1. If the goal is $p$ or a disjunction, component 3 improves.
+\item Twigs committed to when the goal is $\bot$ have the same hypotheses and a growing goal, so component 2 improves. The programs use a sufficient syntactic test for growth in step~4. A rule that is growing but not recognised as such is tried in step~5, which is also correct. The test is valid because rules with head $\bot$ and no twigs are used first, so $\bot$ is not known here, and because with goal $\bot$ no world at which step~3 allows a rule has all its hypotheses known at another world of the reduced sequent. Adding an unknown formula to a world, or a formula that is known nowhere to a new world, therefore gives a strictly larger class.\qedhere
+\end{itemize}
+\end{proof}
+
+\begin{theorem}[Completeness]\label{thm:compl}
+If the procedure fails, the input is not provable. \lean{failed\_unprovable}
+\end{theorem}
+\begin{proof}
+Let $U$ be the set of reduced sequents that have failed when the search ends, including those that failed because they met an open ancestor, which itself failed later. Every $S\in U$ satisfies one of:
+\begin{itemize}\itemsep0pt
+\item the procedure committed at $S$, and some premise $T$ of that step has $\red(T)\in U$;
+\item every rule instance with conclusion $S$ has a premise $T$ with $\red(T)\in U$, or was discarded in step~3, in which case either some trunk $T$ satisfies $T\sqsubseteq_\bullet S$ and has the same goal, or the instance works at the empty current world and the same instance at any other world is not discarded for that reason.
+\end{itemize}
+Suppose some member of $U$ is provable. Choose one, $S$, whose least height $n$ is minimal, and among those one with minimal $\mu(S)$. In the first case the goal of $T$ is not available in $T$, since $T$ failed. So $\red(T)$ has a proof of height at most $n$ and $\mu(\red(T))<\mu(S)$ by Lemma~\ref{lem:measure}, a contradiction. In the second case consider the last rule of a proof of height $n$. All its premises have height below $n$. If one is in $U$ after reduction, this contradicts the choice of $n$; if a trunk added nothing, Lemma~\ref{lem:weak} gives $S$ a shorter proof. If the last rule works at the empty current world, use the same rule at another world: by Lemmas~\ref{lem:weak} and~\ref{lem:move} its premises have proofs that are no higher, and the argument applies to it.
+\end{proof}
+
+\begin{corollary}
+Provability in IS5 is decidable, and \textsf{prove} decides it.
+\end{corollary}
+Decidability itself is due to~\cite{simpson,labelfree}.
+
+\paragraph{Caching.} Proved sequents are cached. A failure that met an open ancestor is provisional: it is kept on a trail and reused while that ancestor is open, becomes permanent when the ancestor fails, and is dropped when the ancestor is proved. By Lemma~\ref{lem:weak} a stored failure $T$ also settles every $S\sqsubseteq_\bullet T$ with the same goal, and a stored success every $S$ with $T\sqsubseteq_\bullet S$.
+
+The Rust program goes further with successes. For each proof it computes a \emph{core}, a sequent that keeps only the hypotheses the proof uses, and stores the proof under its core. If the proof of a trunk does not use the hypothesis that the rule added, it already proves the conclusion and the other trunk is skipped. This is the analogue of conflict analysis in propositional solvers.
+
+\section{Cost}\label{sec:complexity}
+
+Let $n=|F|$.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}\toprule
+Quantity & Bound & Reason\\\midrule
+Lower bound & PSPACE-hard & contains intuitionistic propositional logic~\cite{statman}\\
+Number of canonical sequents & $2^{2^n}\cdot 2^n\cdot 2^n\cdot n$ & sets of subsets of $F$ (Lean: \texttt{length\_allSeqs})\\
+Length of a path & $2^{O(n)}$ & see below\\
+Space without cache & $2^{O(n)}$ & one path of sequents of size $2^{O(n)}$\\
+Time & $2^{2^{O(n)}}$ & depth and branching of the search tree\\\bottomrule
+\end{tabular}
+\end{center}
+Along a path the class under $\sqsubseteq$ never decreases. It is given by a downward closed family of subsets of $F$ and a subset of $F$, so it can grow at most $2^n+n$ times. While it stays the same, a reduced sequent is determined by what is known at its current world and by its goal, for which there are at most $n2^n$ choices: reduction leaves at each world exactly the formulas that are not implied, and which formulas are implied depends only on what is known. So paths have length $2^{O(n)}$. A sequent has at most $2^{O(n)}$ rule instances, each with at most $n+1$ premises, so even without a cache the search tree has at most $2^{2^{O(n)}}$ nodes. These are upper bounds for this procedure. We do not know whether they are tight, and we make no claim about the exact complexity of IS5.
+
+The thesis gave no bound for the whole search. It claimed that bookkeeping sets reduce the loop check from $O(n)$ to $O(\log n)$ per step, with $n$ the depth of the branch. We withdraw these figures, not the idea behind them: recording what has been tried does avoid repeated work, and the procedure of this paper does it too, with whole sequents. But the bookkeeping did not prevent all loops, so the two figures measured different things, and with hashing the check on whole sequents costs one lookup in the size of the sequent. What remains true is the main idea: derived rules skip intermediate sequents and make the backward search goal-directed.
+
+\section{Programs, machine-checked proofs, experiments}\label{sec:impl}
+
+\paragraph{What has been verified, and by what.}
+\begin{center}\small
+\begin{tabular}{@{}p{62mm}p{80mm}@{}}\toprule
+Statement & Status\\\midrule
+Cut elimination, structural and inversion properties of $\GIS$ & Coq~8.3 (2013); ported to Rocq~9.3.1 with all 166 definitions and statements unchanged; no axioms\\
+Theorem~\ref{thm:D}; Lemmas~\ref{lem:weak}, \ref{lem:inv}, \ref{lem:move} & Lean 4; standard axioms only, no \texttt{sorry}\\
+Soundness of $\GIS$ for Kripke models & Lean 4\\
+Plain procedure (loop check on canonical sequents, no committed steps, no cache): termination, soundness, completeness & Lean 4, as an executable function (\texttt{decideIS5\_iff})\\
+Core of Theorem~\ref{thm:compl}: a set closed under the two conditions contains nothing provable & Lean 4\\
+Lemma~\ref{lem:measure}; that the programs' failure sets meet the two conditions; Section~\ref{sec:complexity} except the count & by hand\\
+OCaml and Rust programs & tested; the proofs they find are checked, see below\\
+Kripke completeness of $\GIS$ & by hand in the thesis, via~\cite{labelfree}\\\bottomrule
+\end{tabular}
+\end{center}
+The Lean calculus is a cumulative form of Figure~\ref{fig:gis}: hypotheses and worlds are never removed, so changing a world keeps the old one beside the new, $\wedge L$ adds one part at a time, and a global conjunction is taken apart at the world where it is used. In the Coq calculus the worlds are replaced and some hypotheses are consumed. The two prove the same sequents by weakening and contraction, but this step has only been checked by hand.
+
+\paragraph{Programs.} The OCaml program is a repair of the 2013 code. The Rust program is a rewrite of the same procedure with more pruning; it also runs in a web browser. Since both follow the same design, their agreement does not rule out a common mistake. The certificates below do, for the formulas tested. Both turn a proof into a term, which a small separate checker verifies. The checker implements only the rules of Figure~\ref{fig:gis}, with $\mathsf{Id}$ for arbitrary formulas; it knows nothing about derived rules, reduction or caching. Proofs share parts, and written out as trees some have more than $10^{19}$ steps. The Rust program therefore also checks every distinct step once, on the shared proof, allowing weakening (Lemma~\ref{lem:weak}) between a premise and the proof used for it. This second check works on derived rules and shares definitions with the search, so it is less independent. Every proof passes this second check, and proofs of up to five million steps pass both. The OCaml program reports proofs that are too large to unfold as unchecked. For unprovable formulas the Rust program also looks for a small Kripke countermodel.
+
+\paragraph{Tests.} No disagreement was found in any of these:
+all 80{,}306 formulas with at most four connectives over one atom and $\bot$, against a separately written decision procedure;
+12{,}000 random formulas against the same;
+the verified Lean procedure on all 4{,}146 formulas with at most three connectives;
+60{,}000 larger random formulas, OCaml against Rust, and 120{,}000 more with the proof checks of the Rust program;
+classical S5 via double negation; finite Kripke models; and closure properties such as cut, substitution and the disjunction property.
+Neither checker accepted a randomly damaged proof for a formula that is not provable (120{,}000 attempts in Rust, where the formula was changed along with the proof, and 20{,}000 in OCaml).
+
+\paragraph{Certificates for both answers.} A proof found by the program is checked, so ``provable'' does not rest on the search. ``Not provable'' does, unless there is a countermodel. We therefore looked for a finite Kripke countermodel for every formula reported unprovable in three of these test sets, and found one each time: for all 55{,}199 of the exhaustive set, all 6{,}000 of the random set, and all 41{,}772 of the 60{,}000 larger formulas. By soundness these answers are right independently of Lemma~\ref{lem:measure}, of the caches and of the code of the search. Most models have at most three stages and three worlds. For 23 of the larger formulas the simple finder failed; the reason is that it only builds models in which worlds persist from stage to stage, and for formulas such as $\Di\Bx((a\imp\Bx a)\imp a)\imp a$ all such models are infinite. For these a search with an SMT solver over frames with an order and an equivalence relation~\cite{simpson} gave models with two to four points.
+
+On 3{,}000 random formulas the 2013 program proved nothing false, missed 22 provable formulas, and did not answer within one second on 79 others.
+
+\paragraph{Benchmarks.} The Logics Workbench collection~\cite{lwb} contains classical S4 theorems in nine families. A formula valid in S4 is valid in S5, so its double-negation translation must be provable in IS5. We took the smallest ones of each family, 53 in all. The collection is not included in the repository, but a script there rebuilds our file from it. On an Apple M5 Ultra the Rust program proves all 53 and checks the proofs: 51 in under one second each, one in 3 seconds, and the largest pigeonhole formula in about five minutes. The OCaml program, which lacks some of the pruning described above, proves 39 of them within 10 seconds each. No wrong answer was given. These formulas all have goal $\bot$ after the first steps, which suits the unit-propagation order, so the figures say little about other kinds of formulas.
+
+Two things made the difference. The order in which hypotheses are tried changed the number of visited sequents by a factor of up to a hundred. Storing successes under their cores then solved seven of the last eight open problems. Pigeonhole formulas remain hard, as expected.
+
+\section{Related work}
+
+Simpson~\cite{simpson} studied the proof theory of intuitionistic modal logics including IS5 and proved decidability. Galmiche and Salhi~\cite{labelfree} gave label-free multi-contextual calculi for IS5 and a decision procedure that enumerates irredundant proofs by size. MOIN~\cite{moin} is a Prolog prover for intuitionistic modal logics, IS5 among them, based on nested sequents; it also produces countermodels. Termination arguments in this area are delicate: a published decision procedure for the related logic IS4 was recently found not to terminate because of an insufficient loop condition, and has been repaired~\cite{is4}. We have not compared running times with MOIN.
+
+\section*{How this revision was made}
+The thesis was re-examined in December 2026 with an AI system (Claude Opus 5.6). It found the errors, wrote the new proofs, the Lean development and the Rust program, and repaired the OCaml program; the port of the Coq scripts was done with OpenAI's Codex. The original text, the 2013 code and the Coq scripts are kept unchanged in the repository, so each claim about them can be checked. The author set the goals, asked questions and decided what to publish, but has not checked every detail. The hand proofs in particular have been reviewed only by AI systems. I thank Sungwoo Park, who supervised the thesis; the errors were mine.
+
+\begin{thebibliography}{9}\small
+\bibitem{thesis} H.~Park. \emph{Bidirectional Proof Search Procedure for Intuitionistic Modal Logic IS5}. Master's thesis, POSTECH, 2014.
+\bibitem{submission} H.~Park, H.~Im and S.~Park. A bidirectional decision procedure for intuitionistic modal logic IS5. Manuscript submitted for publication, April 2018. \url{http://pl.postech.ac.kr/IS5/}
+\bibitem{kiise} H.~Park and S.~Park. A bidirectional decision procedure for the intuitionistic propositional modal logic IS5 (in Korean). \emph{Proc.\ KIISE Fall Conference}, 2013.
+\bibitem{heilala} S.~Heilala and B.~Pientka. Bidirectional decision procedures for the intuitionistic propositional modal logic IS4. \emph{CADE-21}, 2007. \href{https://doi.org/10.1007/978-3-540-73595-3_9}{doi:10.1007/978-3-540-73595-3\_9}
+\bibitem{labelfree} D.~Galmiche and Y.~Salhi. Label-free proof systems for intuitionistic modal logic IS5. \emph{LPAR-16}, 2010. \href{https://doi.org/10.1007/978-3-642-17511-4_15}{doi:10.1007/978-3-642-17511-4\_15}
+\bibitem{simpson} A.~Simpson. \emph{The Proof Theory and Semantics of Intuitionistic Modal Logic}. PhD thesis, University of Edinburgh, 1994. \url{https://era.ed.ac.uk/handle/1842/407}
+\bibitem{distr} J.~Moody. Modal logic as a basis for distributed computation. Technical report CMU-CS-03-194, Carnegie Mellon University, 2003.
+\bibitem{murphy} T.~Murphy VII, K.~Crary, R.~Harper and F.~Pfenning. A symmetric modal lambda calculus for distributed computing. \emph{LICS}, 2004. \href{https://doi.org/10.1109/LICS.2004.1319623}{doi:10.1109/LICS.2004.1319623}
+\bibitem{statman} R.~Statman. Intuitionistic propositional logic is polynomial-space complete. \emph{Theoretical Computer Science} 9, 1979. \href{https://doi.org/10.1016/0304-3975(79)90006-9}{doi:10.1016/0304-3975(79)90006-9}
+\bibitem{moin} M.~Girlando and L.~Stra{\ss}burger. MOIN: a nested sequent theorem prover for intuitionistic modal logics. \emph{IJCAR}, 2020. \href{https://doi.org/10.1007/978-3-030-51054-1_25}{doi:10.1007/978-3-030-51054-1\_25}
+\bibitem{is4} M.~Girlando, R.~Kuznets, S.~Marin and L.~Stra{\ss}burger. A decision procedure for intuitionistic modal logic IS4 (and IK4). \href{https://arxiv.org/abs/2609.24922}{arXiv:2609.24922}, 2026.
+\bibitem{lwb} P.~Balsiger, A.~Heuerding and S.~Schwendimann. A benchmark method for the propositional modal logics K, KT, S4. \emph{Journal of Automated Reasoning} 24, 2000. \href{https://doi.org/10.1023/A:1006249507577}{doi:10.1023/A:1006249507577}
+\end{thebibliography}
+
+\appendix
+\section{Errata to the 2014 thesis}\label{sec:errata}
+Page numbers are the printed ones.
+
+\subsection*{Errors of substance}
+\begin{enumerate}\itemsep2pt
+\item \textbf{pp.~66--67, Appendix F item 8, Theorems 5.3 and G.1.} Items (a)--(d) restore the resource sets for $\wedge R$, $\vee R$, $\Di R_a$ and $\imp R_b$, which add no hypothesis. The measure does not decrease. The 2013 program does not do this.
+\item \textbf{p.~66, Appendix F item 6; pp.~67--68.} $\Bx R$ is not limited, so new worlds can be created forever. The remark that contexts with the same label are merged is not defined; read as ``one world for each $\Bx A$'' it is unsound for $\neg\neg\Di(a\imp\Bx a)$.
+\item \textbf{p.~65, Appendix F item 2.} The updates for $\Di L$ twigs use the $\Bx$ sets.
+\item \textbf{p.~15, Fig.~2, $\imp L^{\mathit{frame}}$ and $\imp L^{\mathit{global}}_b$.} The conclusion lists $\Gamma_1;\Gamma_2$ as two worlds; they must be one world $\Gamma_1,\Gamma_2$. As printed the rules prove $\Di a\imp\Di\neg a\imp\bot$, which is not valid. Theorem 4.2 fails.
+\item \textbf{p.~15, Fig.~2, $\imp R_b$.} It cannot introduce an unused hypothesis, so $a\imp(b\imp a)$ is not derivable. It should lead from $\Gamma\mapsto A_2$ to $\Gamma\mapsto A_1\imp A_2$. Theorem 4.3 fails.
+\item \textbf{pp.~14--15, Fig.~2; Theorem 4.3 (p.~20).} Even with these repairs, two premises that use the same world are kept as two worlds, so $a\imp(b\imp\Bx(\Di a\wedge\Di b))$ is not derivable. A rule merging two worlds is needed. The derived rules do not depend on this.
+\item \textbf{pp.~16--17, Theorem 4.1.} False as stated for $\GIS$: in a proof of $(a\wedge b)\imp a$ the context contains $a$ and $b$, which are not subformulas of the stated sign.
+\item \textbf{Appendix E.4 (and E.2).} The rewriting is not shown to stop. Theorem~\ref{thm:D} is proved differently here.
+\item \textbf{pp.~1, 30, 32.} The multi-contextual structure and a decision procedure for IS5 are due to Galmiche and Salhi. The thesis also uses the name $\GIS$, which is the name of their calculus, without saying so.
+\item \textbf{Section 6.} The comparison of $O(n)$ with $O(\log n)$ is withdrawn; see Section~\ref{sec:complexity}.
+\item \textbf{p.~12, Proposition 3.5, third item.} The conclusion has lost the world $\Gamma'$: it must be $G;\Gamma'\vdash\Delta\vdash\Gamma\vdash C$. As printed the statement is false; take $\Gamma'=\{\bot\}$, $A=\top$, $C=p$ and everything else empty. The Coq theorem has the right conclusion, and so has Theorem~\ref{thm:cut}.
+\item \textbf{pp.~50--51, Appendix D.} The calculus of~\cite{labelfree} as reproduced in Fig.~8 has no rule for $\top$, while $\GIS$ has $\top R$. So Theorem D.2 fails for $\top$ as stated. Reading $\top$ as $\bot\imp\bot$, or adding $\top R$, repairs it.
+\item \textbf{Theorems 3.6, 3.7 (p.~13).} The intuitionistic Kripke model they refer to is not defined; Section 2 defines the classical one.
+\end{enumerate}
+
+\subsection*{Misprints}
+\begin{itemize}\itemsep0pt
+\item pp.~7, 47: $\mathsf{Id}^{\mathit{global}}$ is printed like $\mathsf{Id}^{\mathit{local}}$; $p$ must be in $\Delta$. One $\bot L$ rule for the frame is named ``global''. The Coq definition is right.
+\item p.~10: contraction properties (2) and (5) are the same.
+\item p.~12: in $\mathsf{cut}^{\mathit{frame}}$ the second premise lacks $A$.
+\item pp.~14--15: $\rhd$ and $\rhd\rhd$ are exchanged in $\mathsf{ch}^{\mathit{global}}_b$ and $\mathsf{ch}^{\mathit{frame}}$; the focus of $\Bx L^{\mathit{frame}}$ and $\Bx L^{\mathit{global}}_b$ is misplaced.
+\item pp.~20, 63: the sequents in Theorems 4.2 and E.5 do not match Fig.~2.
+\item pp.~22--24: $\imp L$ is written $\imp R$ and some formula numbers do not match Fig.~5.
+\item p.~49, C.1, third item: the last $A$ should be $B$.
+\item p.~57: the sentence introducing the function in the proof of Theorem E.2 has the two systems exchanged.
+\item p.~59, Theorem E.3 (5): the conclusion has one $A$ and one $\vdash$ too many. p.~64, Theorem E.6 (2): the $A$ in the global context of the conclusion does not belong there.
+\item p.~55, $\Di L^{\mathit{frame}}$: the premise should read $\Gamma',\Di A;A$.
+\item p.~64: ``$\imp L^{\mathit{global}}_{a,b}$'' should be $\imp R_a$, $\imp R_b$, and the choice depends on whether $A$, not $B$, is used.
+\end{itemize}
+
+\subsection*{Errors of the 2013 program}
+\begin{enumerate}\itemsep0pt
+\item \texttt{labellookup.ml}: for a global $A\vee B$ the parts are not marked as possible hypotheses, so rules are missing. $\Bx(a\vee b)\imp(b\vee a)$ is not proved.
+\item \texttt{sequent.ml}, \texttt{update\_first}: recurses on the same list. $\Bx(a\vee a)\imp\Bx\Bx a$ does not terminate.
+\item \texttt{sequent.ml}, \texttt{prove\_right}: the sets that block $\Bx R$ and $\Di R$ are not cleared when hypotheses are added. $\neg\neg\Bx(\Di a\vee\neg\Di a)$ is not proved.
+\item \texttt{formula.ml}: \texttt{box a} is printed as \texttt{boxa}, which reads back as an atom.
+\end{enumerate}
+\end{document}

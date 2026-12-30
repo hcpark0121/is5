@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "IS5: bidirectional proof search for an intuitionistic modal logic"
+message: "The 2026 version was prepared with the AI system Claude; not every detail was checked by a person."
+type: software
+authors:
+  - family-names: Park
+    given-names: Hyungchul
+date-released: 2026-12-30
+url: "https://github.com/hcpark0121/is5"
+references:
+  - type: thesis
+    title: "Bidirectional Proof Search Procedure for Intuitionistic Modal Logic IS5"
+    thesis-type: "Master's thesis"
+    year: 2014
+    authors:
+      - family-names: Park
+        given-names: Hyungchul
+    institution:
+      name: POSTECH

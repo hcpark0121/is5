@@ -1,0 +1,36 @@
+
+\documentclass{article}
+\usepackage[a2paper, landscape]{geometry}
+\usepackage{datetime}
+\usepackage{proof, amsmath, amsthm, amssymb}
+\usepackage{fullpage}
+\usepackage{boxit}
+\usepackage{color}
+
+\newcommand{\seq}[4]{#1 \vdash #2 \vdash #3 \vdash #4}
+\newcommand{\seqc}[4]{G #1 \vdash \Delta #2 \vdash \Gamma #3 \vdash #4}
+
+\begin{document}
+
+\currenttime
+
+
+$$
+\overbrace{\overbrace{a}^{{L_{2}}^{-, \sim}} \supset \overbrace{a}^{{L_{2}}^{+}}}^{{L_{1}}^{+}}
+$$
+
+
+
+
+
+$$
+\infer {\seqc{}{}{,L_{2}}{L_{2}}}{}
+$$
+
+
+$$
+\infer[\supset R] {\seq{ \ }{\{\}_{g}}{\{\}_{l}}{L_{1}}}{ \infer[init L_a (L_{2},l)] {\seq{ \ }{\{\}_{g}}{\{L_{2}\}_{l}}{L_{2}}}{}}
+$$
+
+
+\end{document} 
