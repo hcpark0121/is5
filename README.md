@@ -1,10 +1,21 @@
-# IS5: a 2014 master's thesis, revised twice
+# Re-examining my 2014 thesis with AI: Lean alongside Coq, Rust alongside OCaml
+
+*Proof search for the intuitionistic modal logic IS5: the original, its errors, and a repaired version.*
 
 [한국어](README.ko.md)
 
 In 2014 I wrote a master's thesis at POSTECH about a logic called IS5: a set of rules, a program that searches for proofs, and Coq proofs about the rules. At the end of 2026, with AI systems proving mathematics in Lean, I wondered what would happen if I gave one my old thesis.
 
-It found real errors. The Coq proofs hold, but the search procedure I had proved by hand does not always stop, and my program misses some proofs. This repository contains the original, the corrected paper, the repaired program, a new prover in Rust, and new proofs in Lean.
+It found real errors. The Coq proofs hold, but the search procedure I had proved by hand does not always stop, and my program misses some proofs. This is what came out of it:
+
+| | 2014 | 2026, with AI |
+|---|---|---|
+| Paper | search procedure proved by hand | re-examined: errors found, procedure replaced, [paper rewritten](docs/is5-revisited.pdf) |
+| Machine-checked proofs | Coq: cut elimination | the Coq scripts still hold, and run on Rocq 9.3. New in **Lean**: the search procedure stops and is correct |
+| Prover | OCaml | the OCaml program repaired, and a new one in **Rust** that also runs [in the browser](https://hcpark0121.github.io/is5/) |
+| Tests | | [over 100,000 formulas](#test-results), three programs against each other |
+
+The Lean proofs are not a translation of the Coq proofs. They cover the part that had only been proved by hand.
 
 > **Who checked this?** I am the author of the thesis, and I made this revision with the AI system Claude. I have not checked every part of it myself, and nobody else has either. What was checked by machine and what was not is [listed below](#what-has-been-proved-and-by-what).
 
@@ -84,11 +95,27 @@ The mistake in one picture: a search is a walk through a maze. A door is the goa
 | Formulas true in all Kripke models are provable | by hand in the thesis, using Galmiche and Salhi |
 | The OCaml and Rust programs implement the procedure correctly | tests only |
 
-If a program says "provable", you do not have to trust the search. The proof is passed to a small separate checker. Very large proofs are an exception: the OCaml program reports them as unchecked, and the Rust program checks them in a compressed form with code that is closer to the search. If it says "not provable" and shows a countermodel, that settles it. Without one you rely on the argument above and on the tests: all 80,306 formulas with at most four connectives over one atom and `F`, 12,000 random formulas against an independent decision procedure, 60,000 larger ones with OCaml against Rust, and several others. For **every one** of the 102,971 formulas reported unprovable in these three sets, a finite model in which the formula fails was found separately.
+If a program says "provable", you do not have to trust the search. The proof is passed to a small separate checker. Very large proofs are an exception: the OCaml program reports them as unchecked, and the Rust program checks them in a compressed form with code that is closer to the search. If it says "not provable" and shows a countermodel, that settles it. Without one you rely on the argument above and on the [tests](#test-results).
 
 **What is still open.** The basic procedure is proved correct in Lean for *every* formula. The fast programs take shortcuts. That no shortcut ever loses a proof rests partly on an argument by hand, so for formulas nobody has tested, "not provable" without a countermodel is only as good as that argument. Moving the rest of it to Lean would close the gap.
 
-Some formulas are out of reach. Deciding IS5 is at least as hard as deciding intuitionistic propositional logic (PSPACE-hard), and the known bound for this procedure is doubly exponential. The Rust program proves all 53 theorems we took from [a standard modal-logic benchmark](https://doi.org/10.1023/A:1006249507577), 51 of them in under a second each and the hardest in about five minutes. The browser version gives up earlier because it has less stack space.
+## Test results
+
+No wrong answer was found in the current programs.
+
+| Test | Formulas | Result |
+|---|---:|---|
+| Every formula with at most 4 connectives, over one atom and `F` | 80,306 | OCaml, Rust and an independent Python procedure agree |
+| Random formulas | 12,000 | the same three agree |
+| Every formula with at most 3 connectives | 4,146 | the procedure verified in Lean agrees with OCaml and Rust |
+| Larger random formulas | 60,000 | OCaml and Rust agree |
+| "Not provable" answers in the sets of 80,306, 12,000 and 60,000 | 102,971 | a finite countermodel was found for every one |
+| Theorems from [a standard benchmark](https://doi.org/10.1023/A:1006249507577) | 53 | Rust proves all 53, OCaml 39 within 10 seconds each |
+| The **2013** program on random formulas | 3,000 | misses 22 proofs, no answer within a second on 79, proves nothing false |
+
+[tests/README.md](tests/README.md) has the full list, how to run each test, and which ones run automatically on GitHub.
+
+Some formulas are out of reach. Deciding IS5 is at least as hard as deciding intuitionistic propositional logic (PSPACE-hard), and the known bound for this procedure is doubly exponential. Of the 53 benchmark theorems, the Rust program proves 51 in under a second each, and the hardest takes about five minutes. The browser version gives up earlier because it has less stack space.
 
 ## Repository
 
